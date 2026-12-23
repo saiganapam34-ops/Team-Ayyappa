@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+ENV/
+
+# Flask / local state
+.env
+*.log
+instance/*.tmp
+instance/secret_key
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

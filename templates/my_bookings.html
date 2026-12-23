@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+{% block title %}My Bookings — Blissfull Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container">
+    <span class="eyebrow" style="color:#e4c694;">Guest Portal · {{ current_user.member_tier }} Member</span>
+    <h1>Welcome, {{ current_user.full_name }}</h1>
+    <p>View, modify dates, print receipts, or inspect reservation alerts delivered for your stays.</p>
+  </div>
+</section>
+
+<div class="container" style="padding:40px 24px 80px;">
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-tab="bookings">My Reservations</button>
+    <button type="button" class="tab-btn" data-tab="notifications">Notification History</button>
+  </div>
+
+  <div id="tab-bookings">
+    <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;" id="status-chips">
+      <button type="button" class="btn btn-primary btn-sm" data-status="all">All</button>
+      <button type="button" class="btn btn-outline btn-sm" data-status="confirmed">Confirmed</button>
+      <button type="button" class="btn btn-outline btn-sm" data-status="checked_in">Checked In</button>
+      <button type="button" class="btn btn-outline btn-sm" data-status="checked_out">Completed</button>
+      <button type="button" class="btn btn-outline btn-sm" data-status="cancelled">Cancelled</button>
+    </div>
+    <div id="bookings-list"><div class="skeleton" style="height:180px;"></div></div>
+  </div>
+
+  <div id="tab-notifications" style="display:none;">
+    <div id="notifications-list"><div class="skeleton" style="height:140px;"></div></div>
+  </div>
+</div>
+
+<!-- Modify Booking Modal -->
+<div class="modal-backdrop" id="modify-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Modify Reservation</h3>
+      <button type="button" class="modal-close" onclick="BA.closeModal('modify-modal')">&times;</button>
+    </div>
+    <form id="modify-form">
+      <div class="modal-body">
+        <input type="hidden" id="m-id">
+        <p id="m-summary" style="color:var(--text-muted);margin-bottom:16px;font-size:14px;"></p>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="m-in">Check-In</label>
+            <input id="m-in" type="date" class="form-control" min="{{ today }}" required>
+          </div>
+          <div class="form-group">
+            <label for="m-out">Check-Out</label>
+            <input id="m-out" type="date" class="form-control" min="{{ today }}" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="m-guests">Guests</label>
+          <input id="m-guests" type="number" class="form-control" min="1" max="12" required>
+        </div>
+        <div class="form-group">
+          <label>Curated Add-Ons</label>
+          <div style="display:grid;grid-template-columns:1fr;gap:6px;">
+            {% for addon in addons %}
+              <label class="check-row">
+                <input type="checkbox" name="m-addon" value="{{ addon.id }}">
+                <span>{{ addon.name }} (₹{{ "{:,.0f}".format(addon.price) }} {{ '/night' if addon.billing == 'per_night' else '/stay' }})</span>
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="m-notes">Special Requests</label>
+          <textarea id="m-notes" class="form-control"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="BA.closeModal('modify-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Receipt Modal -->
+<div class="modal-backdrop" id="receipt-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Reservation Receipt</h3>
+      <button type="button" class="modal-close" onclick="BA.closeModal('receipt-modal')">&times;</button>
+    </div>
+    <div class="modal-body" id="receipt-body"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-outline" onclick="window.print()">Print</button>
+      <button type="button" class="btn btn-primary" onclick="BA.closeModal('receipt-modal')">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let ALL_BOOKINGS = [];
+  let activeStatus = "all";
+
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const tab = btn.dataset.tab;
+      document.getElementById("tab-bookings").style.display = tab === "bookings" ? "block" : "none";
+      document.getElementById("tab-notifications").style.display = tab === "notifications" ? "block" : "none";
+      if (tab === "notifications") loadNotifications();
+    });
+  });
+
+  document.querySelectorAll("#status-chips button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeStatus = btn.dataset.status;
+      document.querySelectorAll("#status-chips button").forEach(b => {
+        b.className = b.dataset.status === activeStatus ? "btn btn-primary btn-sm" : "btn btn-outline btn-sm";
+      });
+      renderBookings();
+    });
+  });
+
+  async function loadBookings() {
+    try {
+      const data = await BA.api("/api/bookings");
+      ALL_BOOKINGS = data.bookings || [];
+      renderBookings();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  function renderBookings() {
+    const wrap = document.getElementById("bookings-list");
+    const filtered = activeStatus === "all"
+      ? ALL_BOOKINGS
+      : ALL_BOOKINGS.filter(b => b.status === activeStatus);
+
+    if (!filtered.length) {
+      wrap.innerHTML = `
+        <div class="empty-state">
+          <h3>No reservations found</h3>
+          <p style="margin-bottom:16px;">Ready to plan your next serene escape?</p>
+          <a href="/rooms" class="btn btn-gold btn-sm">Explore Suites</a>
+        </div>`;
+      return;
+    }
+
+    wrap.innerHTML = filtered.map(b => {
+      const canModify = b.status === "confirmed";
+      const addonsText = (b.addons || []).map(a => a.name).join(", ");
+      return `
+        <div class="booking-card">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:12px;font-weight:700;letter-spacing:0.08em;color:var(--gold);">${BA.escapeHtml(b.booking_id)}</span>
+              <span class="badge badge-${BA.escapeHtml(b.status)}">${BA.escapeHtml(BA.statusLabel(b.status))}</span>
+              <span class="badge badge-${BA.escapeHtml(b.payment_status)}">${BA.escapeHtml(b.payment_status)}</span>
+            </div>
+            <h3><a href="/rooms/${encodeURIComponent(b.room_id)}">${BA.escapeHtml(b.room_name)}</a></h3>
+            <div style="font-size:13.5px;color:var(--text-muted);">${BA.escapeHtml(b.property_name)} · ${BA.escapeHtml(b.city)}</div>
+            ${addonsText ? `<div style="font-size:12.5px;color:var(--sage);margin-top:4px;">Add-ons: ${BA.escapeHtml(addonsText)}</div>` : ""}
+          </div>
+          <div style="font-size:13.5px;">
+            <div><strong>${BA.formatDate(b.check_in)}</strong> → <strong>${BA.formatDate(b.check_out)}</strong></div>
+            <div style="color:var(--text-muted);">${b.nights} night${b.nights > 1 ? "s" : ""} · ${b.guests} guest${b.guests > 1 ? "s" : ""}</div>
+            <div style="margin-top:6px;font-family:var(--font-display);font-size:24px;font-weight:600;">${BA.formatINR(b.total_amount)}</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;min-width:140px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick='openReceipt(${JSON.stringify(b.booking_id)})'>Receipt</button>
+            ${canModify ? `<button type="button" class="btn btn-primary btn-sm" onclick='openModify(${JSON.stringify(b.booking_id)})'>Modify Stay</button>` : ""}
+            ${canModify ? `<button type="button" class="btn btn-danger btn-sm" onclick='cancelBooking(${JSON.stringify(b.booking_id)})'>Cancel</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function openModify(id) {
+    const b = ALL_BOOKINGS.find(x => x.booking_id === id);
+    if (!b) return;
+    document.getElementById("m-id").value = b.booking_id;
+    document.getElementById("m-summary").textContent = `${b.booking_id} — ${b.room_name} (${b.property_name})`;
+    document.getElementById("m-in").value = b.check_in;
+    document.getElementById("m-out").value = b.check_out;
+    document.getElementById("m-guests").value = b.guests;
+    document.getElementById("m-notes").value = b.special_requests || "";
+    const addonIds = new Set((b.addons || []).map(a => a.id));
+    document.querySelectorAll('input[name="m-addon"]').forEach(cb => cb.checked = addonIds.has(cb.value));
+    BA.openModal("modify-modal");
+  }
+
+  document.getElementById("modify-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("m-id").value;
+    const addons = Array.from(document.querySelectorAll('input[name="m-addon"]:checked')).map(cb => cb.value);
+    try {
+      await BA.api(`/api/bookings/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          check_in: document.getElementById("m-in").value,
+          check_out: document.getElementById("m-out").value,
+          guests: Number(document.getElementById("m-guests").value),
+          addons,
+          special_requests: document.getElementById("m-notes").value,
+        }),
+      });
+      BA.closeModal("modify-modal");
+      BA.toast("Reservation updated! Confirmation sent.", "success");
+      loadBookings();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  });
+
+  async function cancelBooking(id) {
+    if (!confirm(`Cancel reservation ${id}? Any paid amount will be marked for refund.`)) return;
+    try {
+      const resp = await BA.api(`/api/bookings/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      BA.toast(resp.message, "success");
+      loadBookings();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  function openReceipt(id) {
+    const b = ALL_BOOKINGS.find(x => x.booking_id === id);
+    if (!b) return;
+    const addonsHtml = (b.addons || []).map(a =>
+      `<div class="price-line"><span>${BA.escapeHtml(a.name)}</span><span>${BA.formatINR(a.cost)}</span></div>`
+    ).join("");
+    document.getElementById("receipt-body").innerHTML = `
+      <div style="text-align:center;margin-bottom:18px;">
+        <div class="eyebrow">Blissfull Abodes</div>
+        <h4 style="font-size:24px;">${BA.escapeHtml(b.property_name)}</h4>
+        <div style="font-size:12.5px;color:var(--text-muted);">Booking Ref: <strong>${BA.escapeHtml(b.booking_id)}</strong></div>
+      </div>
+      <div style="font-size:13.5px;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;">
+        <div><span style="color:var(--text-muted);">Guest</span><br><strong>${BA.escapeHtml(b.guest_name)}</strong></div>
+        <div><span style="color:var(--text-muted);">Status</span><br><span class="badge badge-${BA.escapeHtml(b.status)}">${BA.escapeHtml(BA.statusLabel(b.status))}</span></div>
+        <div><span style="color:var(--text-muted);">Suite</span><br><strong>${BA.escapeHtml(b.room_name)}</strong></div>
+        <div><span style="color:var(--text-muted);">Payment</span><br><strong>${BA.escapeHtml(b.payment_method)} (${BA.escapeHtml(b.payment_status)})</strong></div>
+        <div><span style="color:var(--text-muted);">Check-In</span><br><strong>${BA.formatDate(b.check_in)}</strong></div>
+        <div><span style="color:var(--text-muted);">Check-Out</span><br><strong>${BA.formatDate(b.check_out)}</strong></div>
+      </div>
+      <div class="price-breakdown">
+        <div class="price-line"><span>Room Subtotal (${b.nights} night${b.nights > 1 ? "s" : ""})</span><span>${BA.formatINR(b.room_subtotal)}</span></div>
+        ${addonsHtml}
+        <div class="price-line"><span>GST (${Math.round((b.tax_rate || 0.18) * 100)}%)</span><span>${BA.formatINR(b.taxes)}</span></div>
+        <div class="price-line total"><span>Total Amount</span><span>${BA.formatINR(b.total_amount)}</span></div>
+      </div>
+    `;
+    BA.openModal("receipt-modal");
+  }
+
+  async function loadNotifications() {
+    const wrap = document.getElementById("notifications-list");
+    try {
+      const data = await BA.api("/api/notifications");
+      if (!data.notifications.length) {
+        wrap.innerHTML = `<div class="empty-state"><h3>No notifications yet</h3><p>Booking confirmations and updates will appear here.</p></div>`;
+        return;
+      }
+      wrap.innerHTML = data.notifications.map(n => `
+        <div class="notif-item">
+          <div class="notif-item-head">
+            <div>
+              <span class="badge badge-gold">${BA.escapeHtml(n.event_type)}</span>
+              <span class="badge badge-${BA.escapeHtml(n.status)}">${BA.escapeHtml(n.status)}</span>
+            </div>
+            <small style="color:var(--text-muted);">${BA.escapeHtml(n.created_at.replace("T", " ").slice(0, 19))} UTC</small>
+          </div>
+          <div style="font-weight:600;margin-bottom:4px;">${BA.escapeHtml(n.subject)}</div>
+          <p style="font-size:13.5px;color:var(--text-muted);white-space:pre-line;">${BA.escapeHtml(n.message)}</p>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">
+            Mode: ${BA.escapeHtml(n.delivery_mode)} · ID: ${BA.escapeHtml(n.sns_message_id || n.notification_id)}
+          </div>
+        </div>
+      `).join("");
+    } catch (err) {
+      wrap.innerHTML = `<div class="empty-state"><h3>${BA.escapeHtml(err.message)}</h3></div>`;
+    }
+  }
+
+  loadBookings();
+</script>
+{% endblock %}

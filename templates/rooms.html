@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Suites &amp; Villas — Blissfull Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container">
+    <span class="eyebrow" style="color:#e4c694;">Our Collection</span>
+    <h1>Suites, Rooms &amp; Private Villas</h1>
+    <p>Filter by destination, dates, guest capacity, category, or signature amenities to check live availability.</p>
+  </div>
+</section>
+
+<div class="container catalog-layout">
+  <aside class="filter-panel">
+    <h3>
+      Filters
+      <button type="button" class="btn btn-ghost btn-sm" id="reset-filters">Reset</button>
+    </h3>
+
+    <form id="filter-form">
+      <div class="form-group">
+        <label for="f-search">Search</label>
+        <input id="f-search" type="text" class="form-control" placeholder="Lake, pool, suite name...">
+      </div>
+
+      <div class="form-group">
+        <label for="f-city">Destination</label>
+        <select id="f-city" class="form-control">
+          <option value="all">All Destinations</option>
+          {% for city in cities %}
+            <option value="{{ city }}">{{ city }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="f-category">Room Category</label>
+        <select id="f-category" class="form-control">
+          <option value="all">All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="f-in">Check-In</label>
+          <input id="f-in" type="date" class="form-control" min="{{ today }}">
+        </div>
+        <div class="form-group">
+          <label for="f-out">Check-Out</label>
+          <input id="f-out" type="date" class="form-control" min="{{ today }}">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="f-guests">Guests</label>
+          <select id="f-guests" class="form-control">
+            <option value="1">1+</option>
+            <option value="2">2+</option>
+            <option value="3">3+</option>
+            <option value="4">4+</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="f-max">Max Price (₹)</label>
+          <input id="f-max" type="number" class="form-control" placeholder="30000" min="1000" step="500">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Amenities</label>
+        <div class="amenity-checklist">
+          {% for am in amenities %}
+            <label class="check-row">
+              <input type="checkbox" name="amenity" value="{{ am }}">
+              <span>{{ am }}</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-block">Apply Filters</button>
+    </form>
+  </aside>
+
+  <div>
+    <div class="catalog-toolbar">
+      <div id="result-count" style="font-size:14px;color:var(--text-muted);">Loading suites...</div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <label for="f-sort" style="font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;">Sort</label>
+        <select id="f-sort" class="form-control" style="width:auto;padding:7px 12px;">
+          <option value="featured">Featured First</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="rating">Guest Rating</option>
+          <option value="capacity">Largest Capacity</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="rooms-grid" class="catalog-room-grid">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const urlParams = new URLSearchParams(window.location.search);
+  const fSearch = document.getElementById("f-search");
+  const fCity = document.getElementById("f-city");
+  const fCategory = document.getElementById("f-category");
+  const fIn = document.getElementById("f-in");
+  const fOut = document.getElementById("f-out");
+  const fGuests = document.getElementById("f-guests");
+  const fMax = document.getElementById("f-max");
+  const fSort = document.getElementById("f-sort");
+
+  // Hydrate initial filters from URL query string
+  if (urlParams.get("city")) fCity.value = urlParams.get("city");
+  if (urlParams.get("category")) fCategory.value = urlParams.get("category");
+  if (urlParams.get("check_in")) fIn.value = urlParams.get("check_in");
+  if (urlParams.get("check_out")) fOut.value = urlParams.get("check_out");
+  if (urlParams.get("guests")) fGuests.value = urlParams.get("guests");
+  if (urlParams.get("q")) fSearch.value = urlParams.get("q");
+
+  async function loadRooms() {
+    const grid = document.getElementById("rooms-grid");
+    const countEl = document.getElementById("result-count");
+    grid.innerHTML = `<div class="skeleton"></div><div class="skeleton"></div>`;
+
+    const params = new URLSearchParams();
+    if (fSearch.value.trim()) params.set("q", fSearch.value.trim());
+    if (fCity.value && fCity.value !== "all") params.set("city", fCity.value);
+    if (fCategory.value && fCategory.value !== "all") params.set("category", fCategory.value);
+    if (fIn.value && fOut.value) {
+      params.set("check_in", fIn.value);
+      params.set("check_out", fOut.value);
+    }
+    if (fGuests.value) params.set("guests", fGuests.value);
+    if (fMax.value) params.set("max_price", fMax.value);
+    const checkedAmenities = Array.from(document.querySelectorAll('input[name="amenity"]:checked')).map(c => c.value);
+    if (checkedAmenities.length) params.set("amenities", checkedAmenities.join(","));
+    params.set("sort", fSort.value);
+
+    const forwardQuery = new URLSearchParams();
+    if (fIn.value) forwardQuery.set("check_in", fIn.value);
+    if (fOut.value) forwardQuery.set("check_out", fOut.value);
+    if (fGuests.value) forwardQuery.set("guests", fGuests.value);
+    const qs = forwardQuery.toString() ? `?${forwardQuery.toString()}` : "";
+
+    try {
+      const data = await BA.api(`/api/rooms?${params.toString()}`);
+      countEl.textContent = `Showing ${data.count} sanctuar${data.count === 1 ? "y" : "ies"}`;
+      if (!data.rooms.length) {
+        grid.innerHTML = `
+          <div class="empty-state" style="grid-column:1/-1;">
+            <h3>No suites match your filters</h3>
+            <p>Try widening your price range, guest count, or destination.</p>
+          </div>`;
+        return;
+      }
+      grid.innerHTML = data.rooms.map(r => BA.renderRoomCard(r, qs)).join("");
+    } catch (err) {
+      countEl.textContent = "Unable to load suites";
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h3>${BA.escapeHtml(err.message)}</h3></div>`;
+      BA.toast(err.message, "error");
+    }
+  }
+
+  document.getElementById("filter-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    loadRooms();
+  });
+  fSort.addEventListener("change", loadRooms);
+  document.getElementById("reset-filters").addEventListener("click", () => {
+    document.getElementById("filter-form").reset();
+    fCity.value = "all";
+    fCategory.value = "all";
+    fGuests.value = "1";
+    loadRooms();
+  });
+
+  loadRooms();
+</script>
+{% endblock %}

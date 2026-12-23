@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Blissfull Abodes — Sanctuaries of Quiet Luxury{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="hero-bg" style="background-image:url('{{ url_for('static', filename='images/hero-resort.jpg') }}');"></div>
+  <div class="hero-overlay"></div>
+  <div class="container">
+    <div class="hero-content">
+      <span class="eyebrow">Boutique Hotels &amp; Private Resorts</span>
+      <h1>Timeless sanctuaries crafted for quiet luxury.</h1>
+      <p>
+        From mirrored lakeside suites in Udaipur to sunlit plunge-pool villas on the Goan coast,
+        discover {{ total_rooms }} curated abodes designed for unhurried rest.
+      </p>
+      <div class="hero-cta-row">
+        <a href="{{ url_for('rooms_page') }}" class="btn btn-gold">Explore Suites</a>
+        <a href="#experiences" class="btn btn-outline-light">Signature Experiences</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="container search-bar-wrap">
+  <form class="search-bar" action="{{ url_for('rooms_page') }}" method="get">
+    <div class="search-field">
+      <label for="s-city">Destination</label>
+      <select id="s-city" name="city" class="form-control">
+        <option value="all">All Destinations</option>
+        {% for city in cities %}
+          <option value="{{ city }}">{{ city }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="search-field">
+      <label for="s-in">Check-In</label>
+      <input id="s-in" name="check_in" type="date" class="form-control" value="{{ today }}" min="{{ today }}">
+    </div>
+    <div class="search-field">
+      <label for="s-out">Check-Out</label>
+      <input id="s-out" name="check_out" type="date" class="form-control" value="{{ tomorrow }}" min="{{ today }}">
+    </div>
+    <div class="search-field">
+      <label for="s-guests">Guests</label>
+      <select id="s-guests" name="guests" class="form-control">
+        <option value="1">1 Guest</option>
+        <option value="2" selected>2 Guests</option>
+        <option value="3">3 Guests</option>
+        <option value="4">4 Guests</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary" style="height:42px;">Check Availability</button>
+  </form>
+</div>
+
+<section class="section">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <span class="eyebrow">Signature Collection</span>
+        <h2>Featured Suites &amp; Villas</h2>
+        <p>Handpicked residences showcasing regional craftsmanship, private terraces, and serene vistas.</p>
+      </div>
+      <a href="{{ url_for('rooms_page') }}" class="btn btn-outline">View All {{ total_rooms }} Suites</a>
+    </div>
+
+    <div class="room-grid">
+      {% for room in featured_rooms %}
+        <article class="room-card">
+          <a href="{{ url_for('room_detail_page', room_id=room.room_id) }}" class="room-card-img">
+            <img src="{{ room.image_url }}" alt="{{ room.name }}">
+            <div class="room-card-badges">
+              <span class="chip-dark">{{ room.category }}</span>
+              <span class="chip-rating"><span class="star">★</span> {{ '%.1f'|format(room.rating_avg or 5.0) }}</span>
+            </div>
+          </a>
+          <div class="room-card-body">
+            <div class="room-card-location">{{ room.city }} · {{ room.property_name }}</div>
+            <h3><a href="{{ url_for('room_detail_page', room_id=room.room_id) }}">{{ room.name }}</a></h3>
+            <p class="room-card-desc">{{ room.description }}</p>
+            <div class="room-specs">
+              <span>Up to {{ room.capacity }} guests</span>
+              <span>{{ room.size_sqft }} sq ft</span>
+              <span>{{ room.view_type }}</span>
+            </div>
+            <div class="room-card-footer">
+              <div class="price-tag">
+                <strong>₹{{ "{:,.0f}".format(room.price_per_night) }}</strong>
+                <span>/ night</span>
+              </div>
+              <a href="{{ url_for('room_detail_page', room_id=room.room_id) }}" class="btn btn-primary btn-sm">Reserve</a>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <span class="eyebrow">Four Iconic Settings</span>
+        <h2>Choose Your Sanctuary</h2>
+      </div>
+    </div>
+    <div class="dest-grid">
+      <a href="{{ url_for('rooms_page', city='Udaipur') }}" class="dest-card">
+        <span class="eyebrow" style="margin-bottom:4px;">Rajasthan</span>
+        <h3>Udaipur</h3>
+        <p>Mirror-calm lakeside suites, carved sandstone arches, and lantern-lit courtyards.</p>
+      </a>
+      <a href="{{ url_for('rooms_page', city='Goa') }}" class="dest-card">
+        <span class="eyebrow" style="margin-bottom:4px;">Konkan Coast</span>
+        <h3>Goa</h3>
+        <p>Oceanfront plunge-pool villas shaded by palms overlooking the Arabian Sea.</p>
+      </a>
+      <a href="{{ url_for('rooms_page', city='Jaipur') }}" class="dest-card">
+        <span class="eyebrow" style="margin-bottom:4px;">Aravalli Hills</span>
+        <h3>Jaipur</h3>
+        <p>Heritage garden pavilions steeped in artistry, high tea, and rose-scented verandas.</p>
+      </a>
+      <a href="{{ url_for('rooms_page', city='Coorg') }}" class="dest-card">
+        <span class="eyebrow" style="margin-bottom:4px;">Western Ghats</span>
+        <h3>Coorg</h3>
+        <p>Misty Arabica estate villas warmed by cedarwood fireplaces and valley views.</p>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="experiences">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <span class="eyebrow">Curated Add-Ons</span>
+        <h2>Rituals of Wellness &amp; Gastronomy</h2>
+        <p>Elevate any reservation with tailored spa credits, chauffeur transfers, and terrace dining.</p>
+      </div>
+    </div>
+    <div class="experience-grid">
+      <div class="experience-card">
+        <img src="{{ url_for('static', filename='images/experience-spa.jpg') }}" alt="Ayurvedic Wellness Spa Sanctuary">
+        <div class="experience-card-content">
+          <span class="eyebrow" style="color:#e4c694;">Botanical Wellness</span>
+          <h3>Ayurvedic Spa Sanctuary</h3>
+          <p>Heated travertine plunge pools, cedar saunas, and bespoke botanical therapies added seamlessly during booking.</p>
+        </div>
+      </div>
+      <div class="experience-card">
+        <img src="{{ url_for('static', filename='images/experience-dining.jpg') }}" alt="Twilight Fine Dining Terrace">
+        <div class="experience-card-content">
+          <span class="eyebrow" style="color:#e4c694;">Culinary Artistry</span>
+          <h3>Candlelight Terrace Dining</h3>
+          <p>Five-course regional tasting menus crafted from local harvests and served beneath arched twilight loggias.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section section-dark">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <span class="eyebrow" style="color:#e4c694;">Guest Reflections</span>
+        <h2>Stories From Our Guests</h2>
+      </div>
+    </div>
+    <div class="testimonial-grid">
+      {% for rev in testimonials %}
+        <div class="testimonial-card">
+          <div class="stars">{{ '★' * rev.rating }}{{ '☆' * (5 - rev.rating) }}</div>
+          <blockquote>“{{ rev.title }}”</blockquote>
+          <p style="font-size:14px;color:rgba(244,241,234,0.8);">{{ rev.comment }}</p>
+          <div class="testimonial-author">— {{ rev.guest_name }} · Verified Guest</div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-header">
+      <div>
+        <span class="eyebrow">Cloud-Native Reliability</span>
+        <h2>Engineered on Amazon Web Services</h2>
+        <p>Blissfull Abodes combines luxury hospitality workflows with a resilient, least-privilege AWS architecture.</p>
+      </div>
+    </div>
+    <div class="aws-grid">
+      <div class="aws-card">
+        <div class="aws-tag">Database</div>
+        <h4>Amazon DynamoDB</h4>
+        <p>Five purpose-built NoSQL tables storing rooms, bookings, guests, composite-key reviews, and notification logs.</p>
+      </div>
+      <div class="aws-card">
+        <div class="aws-tag">Notifications</div>
+        <h4>Amazon SNS</h4>
+        <p>Instant alerts on reservation confirmation, modification, cancellation, check-in, and new guest reviews.</p>
+      </div>
+      <div class="aws-card">
+        <div class="aws-tag">Security</div>
+        <h4>AWS IAM Roles</h4>
+        <p>Zero hardcoded keys—uses Boto3's default credential chain with least-privilege EC2 instance profiles.</p>
+      </div>
+      <div class="aws-card">
+        <div class="aws-tag">Compute</div>
+        <h4>Amazon EC2</h4>
+        <p>Production-ready Flask application served through Gunicorn, systemd, and Nginx reverse proxy.</p>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

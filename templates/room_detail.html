@@ -1,0 +1,357 @@
+{% extends "base.html" %}
+{% block title %}{{ room.name }} — Blissfull Abodes{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div style="padding-top:26px;font-size:13px;color:var(--text-muted);">
+    <a href="{{ url_for('home_page') }}">Home</a> &nbsp;/&nbsp;
+    <a href="{{ url_for('rooms_page') }}">Suites &amp; Villas</a> &nbsp;/&nbsp;
+    <span style="color:var(--surface-dark);">{{ room.name }}</span>
+  </div>
+
+  <div class="detail-layout">
+    <div>
+      <div class="detail-hero-img">
+        <img src="{{ room.image_url }}" alt="{{ room.name }}">
+      </div>
+
+      <div class="detail-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span class="eyebrow" style="margin-bottom:4px;">{{ room.city }} · {{ room.property_name }}</span>
+            <h1 style="font-size:clamp(2rem,3.6vw,2.9rem);">{{ room.name }}</h1>
+          </div>
+          <span class="badge badge-{{ room.status }}">{{ room.status }}</span>
+        </div>
+
+        <div class="spec-pills">
+          <div class="spec-pill"><span>Category</span><strong>{{ room.category }}</strong></div>
+          <div class="spec-pill"><span>Area</span><strong>{{ room.size_sqft }} sq ft</strong></div>
+          <div class="spec-pill"><span>Capacity</span><strong>Up to {{ room.capacity }} Guests</strong></div>
+          <div class="spec-pill"><span>Bedding</span><strong>{{ room.bed_type }}</strong></div>
+        </div>
+
+        <p style="color:var(--text-muted);font-size:15.5px;margin-bottom:18px;">{{ room.description }}</p>
+
+        {% if room.highlights %}
+          <h3 style="font-size:21px;margin-bottom:10px;">Signature Highlights</h3>
+          <ul style="margin:0;padding-left:20px;color:var(--text);display:flex;flex-direction:column;gap:6px;">
+            {% for h in room.highlights %}
+              <li>{{ h }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+
+      <div class="detail-card">
+        <h2>Suite Amenities</h2>
+        <div class="amenity-grid">
+          {% for am in room.amenities %}
+            <div class="amenity-item">{{ am }}</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="detail-card" id="reviews-section">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+          <div>
+            <h2 style="margin-bottom:2px;">Guest Reviews</h2>
+            <p style="font-size:13.5px;color:var(--text-muted);">
+              ★ <strong id="avg-rating">{{ '%.1f'|format(room.rating_avg or 0) }}</strong>
+              (<span id="count-rating">{{ room.rating_count or 0 }}</span> verified review{{ '' if room.rating_count == 1 else 's' }})
+            </p>
+          </div>
+          {% if current_user %}
+            <button type="button" class="btn btn-outline btn-sm" onclick="BA.openModal('review-modal')">Write a Review</button>
+          {% else %}
+            <a href="{{ url_for('login_page', next=request.path) }}" class="btn btn-outline btn-sm">Sign In to Review</a>
+          {% endif %}
+        </div>
+
+        <div id="reviews-list">
+          {% if reviews %}
+            {% for rev in reviews %}
+              <div class="review-item" data-review-id="{{ rev.review_id }}">
+                <div class="review-head">
+                  <div>
+                    <strong>{{ rev.guest_name }}</strong>
+                    <span class="stars" style="color:var(--gold);margin-left:8px;">{{ '★' * rev.rating }}{{ '☆' * (5 - rev.rating) }}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <small style="color:var(--text-muted);">{{ rev.created_at[:10] }}</small>
+                    {% if current_user and (current_user.role == 'admin' or current_user.user_id == rev.user_id) %}
+                      <button type="button" class="btn btn-ghost btn-sm" onclick="deleteReview('{{ rev.review_id }}')">Delete</button>
+                    {% endif %}
+                  </div>
+                </div>
+                <div style="font-weight:600;margin-bottom:4px;">{{ rev.title }}</div>
+                <p style="font-size:14px;color:var(--text-muted);">{{ rev.comment }}</p>
+              </div>
+            {% endfor %}
+          {% else %}
+            <p style="color:var(--text-muted);font-size:14px;">No reviews yet. Be the first guest to share your experience.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <aside class="booking-sidebar">
+      <div class="booking-price-header">
+        <div>
+          <strong>₹{{ "{:,.0f}".format(room.price_per_night) }}</strong>
+          <span style="color:var(--text-muted);font-size:13px;">/ night</span>
+        </div>
+        <span class="badge badge-gold">{{ '12%' if room.price_per_night <= 7500 else '18%' }} GST slab</span>
+      </div>
+
+      <form id="booking-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="b-in">Check-In</label>
+            <input id="b-in" type="date" class="form-control" min="{{ today }}" required>
+          </div>
+          <div class="form-group">
+            <label for="b-out">Check-Out</label>
+            <input id="b-out" type="date" class="form-control" min="{{ today }}" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="b-guests">Guests (Max {{ room.capacity }})</label>
+          <select id="b-guests" class="form-control">
+            {% for n in range(1, room.capacity + 1) %}
+              <option value="{{ n }}" {% if n == 2 %}selected{% endif %}>{{ n }} Guest{{ 's' if n > 1 else '' }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div id="availability-box" class="availability-banner ok" style="display:none;"></div>
+
+        <div class="form-group">
+          <label>Curated Experiences (Optional)</label>
+          {% for addon in addons %}
+            <div class="addon-box">
+              <label>
+                <input type="checkbox" name="addon" value="{{ addon.id }}" class="addon-cb">
+                <span>
+                  {{ addon.name }}
+                  <small>{{ addon.description }}</small>
+                </span>
+              </label>
+              <strong style="font-size:12px;white-space:nowrap;">
+                ₹{{ "{:,.0f}".format(addon.price) }}<br>
+                <small style="font-weight:400;color:var(--text-muted);">{{ '/night' if addon.billing == 'per_night' else '/stay' }}</small>
+              </strong>
+            </div>
+          {% endfor %}
+        </div>
+
+        <div class="form-group">
+          <label for="b-payment">Payment Method</label>
+          <select id="b-payment" class="form-control">
+            {% for pm in payment_methods %}
+              <option value="{{ pm }}">{{ pm }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        {% if current_user %}
+          <div class="form-group">
+            <label for="b-phone">Contact Phone</label>
+            <input id="b-phone" type="tel" class="form-control" value="{{ current_user.phone or '' }}" placeholder="+91 98XXX XXXXX">
+          </div>
+        {% endif %}
+
+        <div class="form-group">
+          <label for="b-notes">Special Requests</label>
+          <textarea id="b-notes" class="form-control" placeholder="Early arrival, anniversary setup, pillow preference..."></textarea>
+        </div>
+
+        <div class="price-breakdown" id="price-breakdown">
+          <div class="price-line"><span>Select dates to calculate total</span><span>—</span></div>
+        </div>
+
+        {% if current_user %}
+          <button type="submit" id="book-btn" class="btn btn-primary btn-block">Confirm Reservation</button>
+          <p style="font-size:11.5px;color:var(--text-muted);text-align:center;margin-top:10px;">
+            Instant confirmation alert sent via {% if app_mode == 'aws' %}Amazon SNS{% else %}simulated SNS{% endif %}.
+          </p>
+        {% else %}
+          <a href="{{ url_for('login_page', next=request.path) }}" class="btn btn-gold btn-block">Sign In to Reserve</a>
+          <p style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:10px;">
+            New guest? <a href="{{ url_for('register_page') }}" style="color:var(--gold);text-decoration:underline;">Create an account</a>
+          </p>
+        {% endif %}
+      </form>
+    </aside>
+  </div>
+</div>
+
+<!-- Write Review Modal -->
+<div class="modal-backdrop" id="review-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Share Your Experience</h3>
+      <button type="button" class="modal-close" onclick="BA.closeModal('review-modal')">&times;</button>
+    </div>
+    <form id="review-form">
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="r-rating">Rating</label>
+          <select id="r-rating" class="form-control" required>
+            <option value="5">★★★★★ — Exceptional (5/5)</option>
+            <option value="4">★★★★☆ — Very Good (4/5)</option>
+            <option value="3">★★★☆☆ — Good (3/5)</option>
+            <option value="2">★★☆☆☆ — Fair (2/5)</option>
+            <option value="1">★☆☆☆☆ — Needs Improvement (1/5)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="r-title">Headline</label>
+          <input id="r-title" type="text" class="form-control" placeholder="e.g., Peaceful sunrise terrace" required minlength="3">
+        </div>
+        <div class="form-group">
+          <label for="r-comment">Your Review</label>
+          <textarea id="r-comment" class="form-control" placeholder="Tell future guests about your stay..." required minlength="10"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="BA.closeModal('review-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Publish Review</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const ROOM_ID = {{ room.room_id|tojson }};
+  const DEFAULT_IN = {{ today|tojson }};
+  const DEFAULT_OUT = {{ tomorrow|tojson }};
+  const qp = new URLSearchParams(window.location.search);
+
+  const bIn = document.getElementById("b-in");
+  const bOut = document.getElementById("b-out");
+  const bGuests = document.getElementById("b-guests");
+  const bookBtn = document.getElementById("book-btn");
+  const availBox = document.getElementById("availability-box");
+  const breakdown = document.getElementById("price-breakdown");
+
+  bIn.value = qp.get("check_in") || DEFAULT_IN;
+  bOut.value = qp.get("check_out") || DEFAULT_OUT;
+  if (qp.get("guests") && bGuests.querySelector(`option[value="${qp.get("guests")}"]`)) {
+    bGuests.value = qp.get("guests");
+  }
+
+  function selectedAddons() {
+    return Array.from(document.querySelectorAll(".addon-cb:checked")).map(cb => cb.value);
+  }
+
+  async function refreshQuote() {
+    if (!bIn.value || !bOut.value) return;
+    const addons = selectedAddons().join(",");
+    try {
+      const qs = new URLSearchParams({ check_in: bIn.value, check_out: bOut.value, addons });
+      const data = await BA.api(`/api/rooms/${encodeURIComponent(ROOM_ID)}/availability?${qs.toString()}`);
+
+      availBox.style.display = "block";
+      if (data.available) {
+        availBox.className = "availability-banner ok";
+        availBox.textContent = `✓ Available for ${data.pricing.nights} night${data.pricing.nights > 1 ? "s" : ""}`;
+        if (bookBtn) bookBtn.disabled = false;
+      } else {
+        availBox.className = "availability-banner no";
+        availBox.textContent = data.conflict?.reason || "Selected dates are unavailable.";
+        if (bookBtn) bookBtn.disabled = true;
+      }
+
+      const p = data.pricing;
+      let html = `<div class="price-line"><span>Suite (${p.nights} night${p.nights > 1 ? "s" : ""})</span><span>${BA.formatINR(p.room_subtotal)}</span></div>`;
+      p.addons.forEach(a => {
+        html += `<div class="price-line"><span>${BA.escapeHtml(a.name)}</span><span>${BA.formatINR(a.cost)}</span></div>`;
+      });
+      html += `<div class="price-line"><span>GST (${Math.round(p.tax_rate * 100)}%)</span><span>${BA.formatINR(p.taxes)}</span></div>`;
+      html += `<div class="price-line total"><span>Total Payable</span><span>${BA.formatINR(p.total_amount)}</span></div>`;
+      breakdown.innerHTML = html;
+    } catch (err) {
+      availBox.style.display = "block";
+      availBox.className = "availability-banner no";
+      availBox.textContent = err.message;
+      breakdown.innerHTML = "";
+      if (bookBtn) bookBtn.disabled = true;
+    }
+  }
+
+  bIn.addEventListener("change", refreshQuote);
+  bOut.addEventListener("change", refreshQuote);
+  document.querySelectorAll(".addon-cb").forEach(cb => cb.addEventListener("change", refreshQuote));
+  refreshQuote();
+
+  const bookingForm = document.getElementById("booking-form");
+  if (bookingForm && bookBtn) {
+    bookingForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      bookBtn.disabled = true;
+      const origText = bookBtn.textContent;
+      bookBtn.textContent = "Confirming...";
+      try {
+        const resp = await BA.api("/api/bookings", {
+          method: "POST",
+          body: JSON.stringify({
+            room_id: ROOM_ID,
+            check_in: bIn.value,
+            check_out: bOut.value,
+            guests: Number(bGuests.value),
+            addons: selectedAddons(),
+            payment_method: document.getElementById("b-payment").value,
+            guest_phone: document.getElementById("b-phone")?.value || "",
+            special_requests: document.getElementById("b-notes").value,
+          }),
+        });
+        BA.toast(`Confirmed ${resp.booking.booking_id}! Notification sent.`, "success");
+        setTimeout(() => { window.location.href = "/my-bookings"; }, 900);
+      } catch (err) {
+        BA.toast(err.message, "error");
+        bookBtn.disabled = false;
+        bookBtn.textContent = origText;
+      }
+    });
+  }
+
+  const reviewForm = document.getElementById("review-form");
+  if (reviewForm) {
+    reviewForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await BA.api(`/api/rooms/${encodeURIComponent(ROOM_ID)}/reviews`, {
+          method: "POST",
+          body: JSON.stringify({
+            rating: Number(document.getElementById("r-rating").value),
+            title: document.getElementById("r-title").value,
+            comment: document.getElementById("r-comment").value,
+          }),
+        });
+        BA.toast("Thank you! Your review has been published.", "success");
+        BA.closeModal("review-modal");
+        setTimeout(() => window.location.reload(), 650);
+      } catch (err) {
+        BA.toast(err.message, "error");
+      }
+    });
+  }
+
+  async function deleteReview(reviewId) {
+    if (!confirm("Delete this review?")) return;
+    try {
+      await BA.api(`/api/rooms/${encodeURIComponent(ROOM_ID)}/reviews/${encodeURIComponent(reviewId)}`, {
+        method: "DELETE",
+      });
+      BA.toast("Review deleted.", "success");
+      setTimeout(() => window.location.reload(), 450);
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+</script>
+{% endblock %}

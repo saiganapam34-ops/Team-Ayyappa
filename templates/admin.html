@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+{% block title %}Admin Console — Blissfull Abodes{% endblock %}
+
+{% block content %}
+<section class="page-header">
+  <div class="container" style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;">
+    <div>
+      <span class="eyebrow" style="color:#e4c694;">Operations Management</span>
+      <h1>Hotel Admin Console</h1>
+      <p>Monitor occupancy, manage suites &amp; reservations, moderate reviews, and inspect Amazon SNS notifications.</p>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-outline-light btn-sm" onclick="sendTestSns()">Send Test SNS Alert</button>
+      <button type="button" class="btn btn-gold btn-sm" onclick="openRoomModal()">+ Add New Suite</button>
+    </div>
+  </div>
+</section>
+
+<div class="container" style="padding:36px 24px 80px;">
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-tab="overview">Overview</button>
+    <button type="button" class="tab-btn" data-tab="bookings">Reservations</button>
+    <button type="button" class="tab-btn" data-tab="rooms">Rooms &amp; Suites</button>
+    <button type="button" class="tab-btn" data-tab="reviews">Reviews</button>
+    <button type="button" class="tab-btn" data-tab="notifications">SNS Log</button>
+  </div>
+
+  <!-- Overview -->
+  <div id="tab-overview">
+    <div class="kpi-grid" id="kpi-grid">
+      <div class="skeleton" style="height:120px;"></div>
+      <div class="skeleton" style="height:120px;"></div>
+      <div class="skeleton" style="height:120px;"></div>
+      <div class="skeleton" style="height:120px;"></div>
+    </div>
+
+    <div class="analytics-grid">
+      <div class="panel-card">
+        <h3>Revenue by Destination</h3>
+        <div id="city-chart"></div>
+      </div>
+      <div class="panel-card">
+        <h3>Reservation Status Breakdown</h3>
+        <div id="status-chart"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bookings -->
+  <div id="tab-bookings" style="display:none;">
+    <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+      <input id="ab-search" type="text" class="form-control" style="max-width:340px;" placeholder="Search booking ID, guest, or room...">
+      <select id="ab-status" class="form-control" style="width:auto;">
+        <option value="all">All Statuses</option>
+        {% for s in booking_statuses %}
+          <option value="{{ s }}">{{ s.replace('_', ' ')|title }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Guest</th>
+            <th>Suite</th>
+            <th>Dates</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admin-bookings-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Rooms -->
+  <div id="tab-rooms" style="display:none;">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Suite</th>
+            <th>Destination</th>
+            <th>Category</th>
+            <th>Rate / Night</th>
+            <th>Rating</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="admin-rooms-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Reviews -->
+  <div id="tab-reviews" style="display:none;">
+    <div id="admin-reviews-list"></div>
+  </div>
+
+  <!-- Notifications -->
+  <div id="tab-notifications" style="display:none;">
+    <div id="admin-notifs-list"></div>
+  </div>
+</div>
+
+<!-- Add/Edit Room Modal -->
+<div class="modal-backdrop" id="room-modal">
+  <div class="modal" style="max-width:680px;">
+    <div class="modal-header">
+      <h3 id="room-modal-title">Add New Suite</h3>
+      <button type="button" class="modal-close" onclick="BA.closeModal('room-modal')">&times;</button>
+    </div>
+    <form id="room-form">
+      <div class="modal-body">
+        <input type="hidden" id="rm-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rm-name">Suite Name</label>
+            <input id="rm-name" type="text" class="form-control" required placeholder="e.g., Sunset Pavilion Suite">
+          </div>
+          <div class="form-group">
+            <label for="rm-city">Destination City</label>
+            <input id="rm-city" type="text" class="form-control" required placeholder="e.g., Udaipur">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rm-property">Property Name</label>
+            <input id="rm-property" type="text" class="form-control" placeholder="Blissfull Abodes Udaipur">
+          </div>
+          <div class="form-group">
+            <label for="rm-category">Category</label>
+            <select id="rm-category" class="form-control">
+              {% for cat in categories %}
+                <option value="{{ cat }}">{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rm-price">Price per Night (INR)</label>
+            <input id="rm-price" type="number" class="form-control" min="500" step="100" required>
+          </div>
+          <div class="form-group">
+            <label for="rm-capacity">Max Guests</label>
+            <input id="rm-capacity" type="number" class="form-control" min="1" max="12" value="2" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rm-size">Size (sq ft)</label>
+            <input id="rm-size" type="number" class="form-control" value="540">
+          </div>
+          <div class="form-group">
+            <label for="rm-status">Status</label>
+            <select id="rm-status" class="form-control">
+              {% for st in room_statuses %}
+                <option value="{{ st }}">{{ st|title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rm-bed">Bed Type</label>
+            <input id="rm-bed" type="text" class="form-control" value="King Bed">
+          </div>
+          <div class="form-group">
+            <label for="rm-view">View Type</label>
+            <input id="rm-view" type="text" class="form-control" value="Garden &amp; Pool View">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="rm-desc">Description</label>
+          <textarea id="rm-desc" class="form-control" required></textarea>
+        </div>
+        <div class="form-group">
+          <label for="rm-amenities">Amenities (comma-separated)</label>
+          <input id="rm-amenities" type="text" class="form-control" placeholder="King Bed, Private Balcony, Complimentary Wi-Fi, Rain Shower">
+        </div>
+        <label class="check-row">
+          <input id="rm-featured" type="checkbox">
+          <span>Feature this suite on the homepage</span>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="BA.closeModal('room-modal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Suite</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let ADMIN_ROOMS = [];
+  let ADMIN_BOOKINGS = [];
+
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const target = btn.dataset.tab;
+      ["overview", "bookings", "rooms", "reviews", "notifications"].forEach(t => {
+        document.getElementById(`tab-${t}`).style.display = t === target ? "block" : "none";
+      });
+      if (target === "overview") loadStats();
+      if (target === "bookings") loadAdminBookings();
+      if (target === "rooms") loadAdminRooms();
+      if (target === "reviews") loadAdminReviews();
+      if (target === "notifications") loadAdminNotifs();
+    });
+  });
+
+  async function loadStats() {
+    try {
+      const data = await BA.api("/api/admin/stats");
+      const k = data.kpis;
+      document.getElementById("kpi-grid").innerHTML = `
+        <div class="kpi-card"><span>Paid Revenue</span><strong>${BA.formatINR(k.total_revenue)}</strong><small>${k.active_bookings} active stays</small></div>
+        <div class="kpi-card"><span>Occupancy Rate</span><strong>${k.occupancy_rate}%</strong><small>${k.available_rooms} of ${k.total_rooms} rooms open</small></div>
+        <div class="kpi-card"><span>Upcoming Check-Ins</span><strong>${k.upcoming_checkins}</strong><small>Next 14 days</small></div>
+        <div class="kpi-card"><span>SNS Notifications</span><strong>${k.total_notifications}</strong><small>Mode: ${data.mode.toUpperCase()}</small></div>
+      `;
+
+      const maxRev = Math.max(...data.revenue_by_city.map(c => c.revenue), 1);
+      document.getElementById("city-chart").innerHTML = data.revenue_by_city.length
+        ? data.revenue_by_city.map(c => `
+            <div class="bar-row">
+              <div class="bar-label"><strong>${BA.escapeHtml(c.city)}</strong><span>${BA.formatINR(c.revenue)} (${c.bookings})</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${Math.round((c.revenue / maxRev) * 100)}%"></div></div>
+            </div>`).join("")
+        : `<p style="color:var(--text-muted);font-size:13.5px;">No booking revenue data yet.</p>`;
+
+      const totalB = Math.max(k.total_bookings, 1);
+      document.getElementById("status-chart").innerHTML = Object.entries(data.status_breakdown).map(([st, cnt]) => `
+        <div class="bar-row">
+          <div class="bar-label"><span class="badge badge-${st}">${BA.statusLabel(st)}</span><strong>${cnt}</strong></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((cnt / totalB) * 100)}%"></div></div>
+        </div>
+      `).join("");
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function loadAdminBookings() {
+    const q = document.getElementById("ab-search").value.trim();
+    const st = document.getElementById("ab-status").value;
+    const qs = new URLSearchParams();
+    if (q) qs.set("q", q);
+    if (st && st !== "all") qs.set("status", st);
+    try {
+      const data = await BA.api(`/api/bookings?${qs.toString()}`);
+      ADMIN_BOOKINGS = data.bookings || [];
+      const body = document.getElementById("admin-bookings-body");
+      if (!ADMIN_BOOKINGS.length) {
+        body.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">No matching bookings found.</td></tr>`;
+        return;
+      }
+      body.innerHTML = ADMIN_BOOKINGS.map(b => `
+        <tr>
+          <td><strong>${BA.escapeHtml(b.booking_id)}</strong></td>
+          <td>${BA.escapeHtml(b.guest_name)}<br><small style="color:var(--text-muted);">${BA.escapeHtml(b.guest_email)}</small></td>
+          <td>${BA.escapeHtml(b.room_name)}<br><small style="color:var(--text-muted);">${BA.escapeHtml(b.city)}</small></td>
+          <td style="white-space:nowrap;">${BA.formatDate(b.check_in)}<br><small style="color:var(--text-muted);">→ ${BA.formatDate(b.check_out)}</small></td>
+          <td><strong>${BA.formatINR(b.total_amount)}</strong><br><small class="badge badge-${BA.escapeHtml(b.payment_status)}">${BA.escapeHtml(b.payment_status)}</small></td>
+          <td><span class="badge badge-${BA.escapeHtml(b.status)}">${BA.escapeHtml(BA.statusLabel(b.status))}</span></td>
+          <td style="white-space:nowrap;">
+            <select class="form-control" style="width:auto;padding:5px 8px;font-size:12px;display:inline-block;" onchange='changeBookingStatus(${JSON.stringify(b.booking_id)}, this.value)'>
+              ${["confirmed","checked_in","checked_out","cancelled"].map(s => `<option value="${s}" ${b.status === s ? "selected" : ""}>${BA.statusLabel(s)}</option>`).join("")}
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" onclick='deleteBooking(${JSON.stringify(b.booking_id)})'>✕</button>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  document.getElementById("ab-search").addEventListener("input", () => loadAdminBookings());
+  document.getElementById("ab-status").addEventListener("change", () => loadAdminBookings());
+
+  async function changeBookingStatus(id, status) {
+    try {
+      await BA.api(`/api/bookings/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ status }),
+      });
+      BA.toast(`${id} updated to ${BA.statusLabel(status)}.`, "success");
+      loadAdminBookings();
+      loadStats();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function deleteBooking(id) {
+    if (!confirm(`Permanently delete booking ${id}?`)) return;
+    try {
+      await BA.api(`/api/bookings/${encodeURIComponent(id)}`, { method: "DELETE" });
+      BA.toast(`Deleted ${id}.`, "success");
+      loadAdminBookings();
+      loadStats();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function loadAdminRooms() {
+    try {
+      const data = await BA.api("/api/rooms?include_maintenance=true");
+      ADMIN_ROOMS = data.rooms || [];
+      document.getElementById("admin-rooms-body").innerHTML = ADMIN_ROOMS.map(r => `
+        <tr>
+          <td><strong>${BA.escapeHtml(r.room_id)}</strong></td>
+          <td>${BA.escapeHtml(r.name)}</td>
+          <td>${BA.escapeHtml(r.city)}</td>
+          <td>${BA.escapeHtml(r.category)}</td>
+          <td>${BA.formatINR(r.price_per_night)}</td>
+          <td>★ ${r.rating_avg ? Number(r.rating_avg).toFixed(1) : "—"} (${r.rating_count || 0})</td>
+          <td><span class="badge badge-${BA.escapeHtml(r.status)}">${BA.escapeHtml(r.status)}</span></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick='openRoomModal(${JSON.stringify(r.room_id)})'>Edit</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick='deleteRoom(${JSON.stringify(r.room_id)})'>Delete</button>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  function openRoomModal(roomId = "") {
+    const form = document.getElementById("room-form");
+    form.reset();
+    document.getElementById("rm-id").value = roomId || "";
+    if (roomId) {
+      const r = ADMIN_ROOMS.find(x => x.room_id === roomId);
+      if (!r) return;
+      document.getElementById("room-modal-title").textContent = `Edit ${r.room_id}`;
+      document.getElementById("rm-name").value = r.name;
+      document.getElementById("rm-city").value = r.city;
+      document.getElementById("rm-property").value = r.property_name;
+      document.getElementById("rm-category").value = r.category;
+      document.getElementById("rm-price").value = r.price_per_night;
+      document.getElementById("rm-capacity").value = r.capacity;
+      document.getElementById("rm-size").value = r.size_sqft;
+      document.getElementById("rm-status").value = r.status;
+      document.getElementById("rm-bed").value = r.bed_type;
+      document.getElementById("rm-view").value = r.view_type;
+      document.getElementById("rm-desc").value = r.description;
+      document.getElementById("rm-amenities").value = (r.amenities || []).join(", ");
+      document.getElementById("rm-featured").checked = Boolean(r.featured);
+    } else {
+      document.getElementById("room-modal-title").textContent = "Add New Suite";
+    }
+    BA.openModal("room-modal");
+  }
+
+  document.getElementById("room-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("rm-id").value;
+    const payload = {
+      name: document.getElementById("rm-name").value,
+      city: document.getElementById("rm-city").value,
+      property_name: document.getElementById("rm-property").value,
+      category: document.getElementById("rm-category").value,
+      price_per_night: Number(document.getElementById("rm-price").value),
+      capacity: Number(document.getElementById("rm-capacity").value),
+      size_sqft: Number(document.getElementById("rm-size").value),
+      status: document.getElementById("rm-status").value,
+      bed_type: document.getElementById("rm-bed").value,
+      view_type: document.getElementById("rm-view").value,
+      description: document.getElementById("rm-desc").value,
+      amenities: document.getElementById("rm-amenities").value,
+      featured: document.getElementById("rm-featured").checked,
+    };
+    try {
+      if (id) {
+        await BA.api(`/api/rooms/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) });
+        BA.toast(`Updated ${id}.`, "success");
+      } else {
+        await BA.api("/api/rooms", { method: "POST", body: JSON.stringify(payload) });
+        BA.toast("New suite created!", "success");
+      }
+      BA.closeModal("room-modal");
+      loadAdminRooms();
+      loadStats();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  });
+
+  async function deleteRoom(id) {
+    if (!confirm(`Delete suite ${id}?`)) return;
+    try {
+      await BA.api(`/api/rooms/${encodeURIComponent(id)}`, { method: "DELETE" });
+      BA.toast(`Deleted ${id}.`, "success");
+      loadAdminRooms();
+      loadStats();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function loadAdminReviews() {
+    const wrap = document.getElementById("admin-reviews-list");
+    try {
+      const data = await BA.api("/api/reviews");
+      if (!data.reviews.length) {
+        wrap.innerHTML = `<div class="empty-state"><h3>No reviews yet</h3></div>`;
+        return;
+      }
+      wrap.innerHTML = data.reviews.map(rev => `
+        <div class="notif-item" style="border-left-color:var(--sage);">
+          <div class="notif-item-head">
+            <div>
+              <strong>${BA.escapeHtml(rev.guest_name)}</strong> ·
+              <span style="color:var(--gold);">${"★".repeat(rev.rating)}</span> ·
+              <span class="badge badge-gold">${BA.escapeHtml(rev.room_id)}</span>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" onclick='adminDeleteReview(${JSON.stringify(rev.room_id)}, ${JSON.stringify(rev.review_id)})'>Delete</button>
+          </div>
+          <div style="font-weight:600;">${BA.escapeHtml(rev.title)}</div>
+          <p style="font-size:13.5px;color:var(--text-muted);">${BA.escapeHtml(rev.comment)}</p>
+        </div>
+      `).join("");
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function adminDeleteReview(roomId, reviewId) {
+    if (!confirm("Delete this guest review?")) return;
+    try {
+      await BA.api(`/api/rooms/${encodeURIComponent(roomId)}/reviews/${encodeURIComponent(reviewId)}`, { method: "DELETE" });
+      BA.toast("Review deleted.", "success");
+      loadAdminReviews();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function loadAdminNotifs() {
+    const wrap = document.getElementById("admin-notifs-list");
+    try {
+      const data = await BA.api("/api/notifications");
+      wrap.innerHTML = data.notifications.map(n => `
+        <div class="notif-item">
+          <div class="notif-item-head">
+            <div>
+              <span class="badge badge-gold">${BA.escapeHtml(n.event_type)}</span>
+              <span class="badge badge-${BA.escapeHtml(n.status)}">${BA.escapeHtml(n.status)}</span>
+              <small style="margin-left:6px;color:var(--text-muted);">→ ${BA.escapeHtml(n.recipient_email)}</small>
+            </div>
+            <small style="color:var(--text-muted);">${BA.escapeHtml(n.created_at.replace("T", " ").slice(0, 19))} UTC</small>
+          </div>
+          <div style="font-weight:600;margin-bottom:3px;">${BA.escapeHtml(n.subject)}</div>
+          <p style="font-size:13.5px;color:var(--text-muted);white-space:pre-line;">${BA.escapeHtml(n.message)}</p>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">
+            Delivery: ${BA.escapeHtml(n.delivery_mode)} · SNS Msg ID: ${BA.escapeHtml(n.sns_message_id || "—")}
+          </div>
+        </div>
+      `).join("");
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  async function sendTestSns() {
+    try {
+      const resp = await BA.api("/api/notifications/test", { method: "POST", body: JSON.stringify({}) });
+      BA.toast(resp.message, "success");
+      loadAdminNotifs();
+      loadStats();
+    } catch (err) {
+      BA.toast(err.message, "error");
+    }
+  }
+
+  loadStats();
+</script>
+{% endblock %}
